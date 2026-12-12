@@ -1,0 +1,4 @@
+# 도구 세션 기록 — 올리지 않음
+.omc/
+.claude/
+.playwright-cli/

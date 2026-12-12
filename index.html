@@ -29,6 +29,8 @@
     -webkit-tap-highlight-color: transparent;
   }
   .app {
+    position: relative;
+    z-index: 1;               /* 번개 하늘 위에 */
     max-width: 440px;
     min-height: 100%;
     margin: 0 auto;
@@ -174,6 +176,35 @@
     from { transform: translate(0, 0) scale(1); opacity: 1; }
     to   { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; }
   }
+  /* 위쪽 배경: 폭풍 하늘 + 번개 */
+  #sky {
+    position: fixed; left: 0; right: 0; top: 0;
+    height: 62vh;
+    pointer-events: none;
+    z-index: 0;
+    background: radial-gradient(120% 80% at 50% 0%, #1d2433 0%, rgba(16, 18, 22, 0) 70%);
+  }
+  #sky::before {             /* 번개 칠 때 하늘이 밝아짐 */
+    content: "";
+    position: absolute; inset: 0;
+    background: radial-gradient(90% 70% at var(--sx, 50%) 0%, rgba(190, 215, 255, 0.55) 0%, rgba(16, 18, 22, 0) 70%);
+    opacity: 0;
+  }
+  #sky.lit::before { animation: skylit 0.6s ease-out; }
+  @keyframes skylit { 0% { opacity: 1; } 15% { opacity: 0.3; } 25% { opacity: 0.85; } 100% { opacity: 0; } }
+  #sky svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .strike {
+    fill: none;
+    stroke: #fff;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 0 6px #9cc3ff) drop-shadow(0 0 18px #6aa0ff);
+    animation: strike 0.55s linear forwards;
+  }
+  @keyframes strike {
+    0% { opacity: 1; } 12% { opacity: 0.2; } 22% { opacity: 1; } 40% { opacity: 0.9; } 100% { opacity: 0; }
+  }
+
   /* 화면 전체 번쩍 */
   #flash {
     position: fixed; inset: 0;
@@ -231,11 +262,13 @@
     .battery.jolt, .battery.zap .fill, .battery.full { animation: none; }
     .battery.charging .fill::after { animation: none; opacity: 0; }
     .battery .fill, .bolt { transition: none; }
-    .spark, .cell-flash, #flash { display: none; }
+    .spark, .cell-flash, #flash, .strike { display: none; }
+    #sky.lit::before { animation: none; }
   }
 </style>
 </head>
 <body>
+<div id="sky" aria-hidden="true"><svg id="bolts"></svg></div>
 <div id="flash" aria-hidden="true"></div>
 <main class="app">
   <header>
@@ -363,6 +396,49 @@
   }
 
   // 화면 전체 번쩍
+  // 위쪽 하늘에 번개 한 줄기: 위에서 아래로 지그재그 + 곁가지
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const sky = document.getElementById('sky');
+  const boltsSvg = document.getElementById('bolts');
+  function boltPath(x, y, len, spread) {
+    let d = `M${x.toFixed(1)} ${y.toFixed(1)}`;
+    const steps = 9 + Math.floor(Math.random() * 5);
+    const pts = [];
+    for (let i = 0; i < steps; i++) {
+      x += (Math.random() - 0.5) * spread;
+      y += len / steps * (0.7 + Math.random() * 0.6);
+      d += ` L${x.toFixed(1)} ${y.toFixed(1)}`;
+      pts.push([x, y]);
+    }
+    return { d, pts };
+  }
+  function strike(power) {
+    if (calm.matches) return;
+    const w = sky.clientWidth, h = sky.clientHeight;
+    // 배터리를 피해 왼쪽 · 오른쪽 하늘에 떨어뜨린다
+    const side = Math.random() < 0.5 ? 0.04 : 0.68;
+    const x0 = w * (side + Math.random() * 0.28);
+    const main = boltPath(x0, -10, h * (0.55 + 0.4 * power), 46);
+    const paths = [[main.d, 3 + 3.5 * power]];
+    // 곁가지 1~3개
+    const branches = 1 + Math.floor(Math.random() * (1 + 2 * power));
+    for (let i = 0; i < branches; i++) {
+      const [bx, by] = main.pts[2 + Math.floor(Math.random() * (main.pts.length - 4))];
+      paths.push([boltPath(bx, by, h * 0.25, 30).d, 1.5 + 1.8 * power]);
+    }
+    for (const [d, width] of paths) {
+      const path = document.createElementNS(SVGNS, 'path');
+      path.setAttribute('d', d);
+      path.setAttribute('class', 'strike');
+      path.style.strokeWidth = width;
+      path.style.opacity = String(0.5 + 0.5 * power);
+      path.addEventListener('animationend', () => path.remove());
+      boltsSvg.appendChild(path);
+    }
+    sky.style.setProperty('--sx', `${(x0 / w * 100).toFixed(0)}%`);
+    replay(sky, 'lit');
+  }
+
   function flashScreen(big) {
     if (calm.matches) return;
     el.flash.style.setProperty('--flash', getComputedStyle(el.battery).getPropertyValue('--fill'));
@@ -415,6 +491,7 @@
       milestone = step;
       buzz(20);
       flashScreen(false);
+      strike(0.8);
     }
     // 흔들 때마다(0.12초에 한 번까지): 흔들림 + 번쩍 + 불꽃
     if (now - joltAt > 120) {
@@ -422,6 +499,7 @@
       replay(el.battery, 'jolt');
       replay(el.battery, 'zap');
       sparks(3, 60);
+      if (Math.random() < 0.12) strike(0.35);   // 흔드는 동안 가끔 약한 번개
     }
     if (gauge >= 100) succeed();
   }
@@ -548,6 +626,9 @@
     el.battery.classList.add('full');
     flashCell(CELLS - 1);
     flashScreen(true);
+    strike(1);
+    setTimeout(() => strike(1), 220);
+    setTimeout(() => strike(0.9), 480);
     sparks(36, 150);
     buzz([80, 40, 140]);
 

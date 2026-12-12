@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101216">
 <meta name="description" content="휴대폰을 흔들어 배터리를 충전하면 커밋 메시지가 만들어지는 웹 게임">
-<title>흔들어 커밋</title>
+<title>흔들어 배터리</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%233ddc97' d='M13 2 4 14h7l-1 8 9-12h-7z'/%3E%3C/svg%3E">
 <style>
   /* 기본 색 · 글꼴 */
@@ -46,35 +46,6 @@
     border-radius: 16px;
     padding: 18px;
   }
-  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
-  input[type="text"] {
-    width: 100%;
-    font: inherit;
-    font-size: 17px; /* iOS 확대 방지: 16px 이상 */
-    color: var(--text);
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 12px 14px;
-  }
-  input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-
-  /* 커밋 종류 칩 */
-  .types { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
-  .chip {
-    font: inherit;
-    font-size: 14px;
-    color: var(--muted);
-    background: transparent;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    padding: 6px 12px;
-    cursor: pointer;
-  }
-  .chip[aria-checked="true"] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
-  .preview { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
-  .preview code { color: var(--text); }
-
   button { touch-action: manipulation; }
   .primary {
     width: 100%;
@@ -268,29 +239,12 @@
 <div id="flash" aria-hidden="true"></div>
 <main class="app">
   <header>
-    <h1>흔들어 커밋</h1>
-    <p>작업 내용을 적고 휴대폰을 흔들어 배터리를 충전하세요. 100%가 되면 커밋 메시지가 나옵니다.</p>
+    <h1>흔들어 배터리</h1>
+    <p>휴대폰을 흔들어 배터리를 100%까지 충전하세요. 다 차면 커밋 메시지가 나옵니다.</p>
   </header>
 
-  <!-- 1. 준비 화면 -->
-  <section id="setup" class="card">
-    <label for="work">작업 내용</label>
-    <input id="work" type="text" maxlength="60" placeholder="예: 로그인 버튼 색 수정" autocomplete="off" enterkeyhint="go">
-
-    <div class="types" role="radiogroup" aria-label="커밋 종류">
-      <button class="chip" role="radio" aria-checked="true" data-type="auto">자동</button>
-      <button class="chip" role="radio" aria-checked="false" data-type="feat">feat</button>
-      <button class="chip" role="radio" aria-checked="false" data-type="fix">fix</button>
-      <button class="chip" role="radio" aria-checked="false" data-type="docs">docs</button>
-      <button class="chip" role="radio" aria-checked="false" data-type="style">style</button>
-      <button class="chip" role="radio" aria-checked="false" data-type="refactor">refactor</button>
-    </div>
-    <p class="preview">미리 보기: <code id="preview">feat: 흔들어서 커밋 만들기</code></p>
-  </section>
-  <button id="start" class="primary">시작</button>
-
-  <!-- 2. 게임 화면 -->
-  <section id="play" class="stage" hidden>
+  <!-- 1. 게임 화면: 열자마자 바로 흔든다 -->
+  <section id="play" class="stage">
     <div class="battery" id="battery">
       <div class="cap"></div>
       <div class="body">
@@ -304,16 +258,16 @@
       </div>
     </div>
     <div class="controls" id="controls">
-      <p class="status" id="status" aria-live="polite">센서를 준비하고 있어요…</p>
+      <p class="status" id="status" aria-live="polite">휴대폰을 힘껏 흔드세요!</p>
+      <button id="allow" class="primary" hidden>눌러서 동작 센서 켜기</button>
       <button id="shake" class="primary shake-btn" hidden>흔들기</button>
       <div class="row">
         <button id="useButton" class="ghost" hidden>버튼으로 하기</button>
-        <button id="quit" class="ghost">그만하기</button>
       </div>
     </div>
   </section>
 
-  <!-- 3. 성공 화면 -->
+  <!-- 2. 성공 화면: 작업 내용을 적으면 메시지가 바로 바뀐다 -->
   <section id="done" class="card done" hidden>
     <h2>충전 완료!</h2>
     <p class="meta" id="result"></p>
@@ -334,7 +288,6 @@
   'use strict';
 
   // ── 설정 값 ──
-  const DEFAULT_WORK = '흔들어서 커밋 만들기';
   const SHAKE_THRESHOLD = 10;   // 이보다 작은 흔들림은 무시 (m/s² 변화량 합)
   const SHAKE_GAIN = 0.03;      // 흔들림 세기 → 게이지 증가 비율
   const SHAKE_MAX_STEP = 0.6;   // 이벤트 한 번에 오르는 최대 %
@@ -346,14 +299,13 @@
   // ── 화면 요소 ──
   const $ = (id) => document.getElementById(id);
   const el = {
-    setup: $('setup'), start: $('start'), work: $('work'), preview: $('preview'),
+    allow: $('allow'),
     play: $('play'), battery: $('battery'), fill: $('fill'), pct: $('pct'), timer: $('timer'),
     flash: $('flash'),
-    status: $('status'), shake: $('shake'), useButton: $('useButton'), quit: $('quit'),
+    status: $('status'), shake: $('shake'), useButton: $('useButton'),
     controls: $('controls'), done: $('done'), result: $('result'), msg: $('msg'), cmd: $('cmd'),
     copy: $('copy'), copied: $('copied'), again: $('again'),
   };
-  const chips = [...document.querySelectorAll('.chip')];
 
   const CELLS = 5;   // 배터리 칸 수 (20%씩)
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -370,37 +322,21 @@
   let joltAt = 0;
   let chargedAt = 0;
   let milestone = 0;   // 지금까지 채운 칸 수
-  let chosenType = 'auto';
+  let buttonMode = '';  // 버튼 플레이로 넘어간 이유 (비면 센서 플레이)
 
-  // ── 커밋 종류 고르기 ──
-  // 자동: 작업 내용 낱말로 종류를 고른다. 맞는 낱말이 없으면 feat.
-  const RULES = [
-    ['fix',      /수정|고침|고치|버그|오류|에러|안 ?됨|깨짐|fix/i],
-    ['docs',     /문서|README|설명|주석|docs/i],
-    ['style',    /포맷|들여쓰기|띄어쓰기|린트|lint/i],
-    ['refactor', /리팩|정리|구조|분리|refactor/i],
-    ['test',     /테스트|test/i],
-    ['chore',    /설정 파일|패키지|의존성|빌드|chore/i],
-  ];
-  function autoType(text) {
-    for (const [type, re] of RULES) if (re.test(text)) return type;
-    return 'feat';
+  // ── 커밋 메시지: 결과를 보고 종류와 내용을 저절로 정한다 ──
+  function commitMessage({ sec, first, best, byButton }) {
+    const t = `${sec.toFixed(1)}초`;
+    if (best && !first) return `perf: 배터리 충전 최고 기록 ${t} 달성`;
+    if (first)          return `feat: 흔들어 배터리 첫 충전 완료 (${t})`;
+    if (byButton)       return `fix: 센서 없이 버튼으로 배터리 충전 (${t})`;
+    return `chore: 배터리 100% 충전 (${t})`;
   }
-  function workText() { return el.work.value.trim().replace(/\s+/g, ' ') || DEFAULT_WORK; }
-  function commitMessage() {
-    const work = workText();
-    const type = chosenType === 'auto' ? autoType(work) : chosenType;
-    return `${type}: ${work}`;
+  function showMessage(message) {
+    el.msg.textContent = message;
+    el.cmd.textContent = `git commit -m "${message.replace(/(["\\$`])/g, '\\$1')}"`;
+    el.copied.textContent = '';
   }
-  function updatePreview() { el.preview.textContent = commitMessage(); }
-
-  chips.forEach((chip) => chip.addEventListener('click', () => {
-    chosenType = chip.dataset.type;
-    chips.forEach((c) => c.setAttribute('aria-checked', String(c === chip)));
-    updatePreview();
-  }));
-  el.work.addEventListener('input', updatePreview);
-  el.work.addEventListener('keydown', (e) => { if (e.key === 'Enter') el.start.click(); });
 
   // ── 진동 (지원하는 브라우저만. 아이폰 사파리는 지원하지 않는 것으로 알려져 있음) ──
   function buzz(pattern) {
@@ -414,7 +350,7 @@
     el.battery.style.setProperty('--fill', `hsl(${Math.round(p * 1.4)} 80% 55%)`);
     el.pct.firstChild.nodeValue = String(Math.floor(p));
     el.pct.setAttribute('aria-valuenow', String(Math.floor(p)));
-    el.timer.textContent = `${((performance.now() - startedAt) / 1000).toFixed(1)}초`;
+    el.timer.textContent = `${(startedAt ? (performance.now() - startedAt) / 1000 : 0).toFixed(1)}초`;
     // 최근 0.35초 안에 충전됐으면 번개 · 빛줄기 표시
     el.battery.classList.toggle('charging', running && performance.now() - chargedAt < 350);
   }
@@ -470,6 +406,7 @@
     if (!running) return;
     gauge = Math.min(100, gauge + amount);
     const now = performance.now();
+    if (!startedAt) startedAt = now;   // 시간은 처음 충전될 때부터 잰다
     chargedAt = now;
     // 칸(20%)을 하나 채울 때마다: 진동 + 칸 번쩍 + 화면 번쩍
     const step = Math.floor(gauge / (100 / CELLS));
@@ -494,7 +431,7 @@
     if (!running) return;
     const dt = lastFrame ? (t - lastFrame) / 1000 : 0;
     lastFrame = t;
-    gauge = Math.max(0, gauge - DECAY_PER_SEC * dt);
+    if (startedAt) gauge = Math.max(0, gauge - DECAY_PER_SEC * dt);
     if (gauge < milestone * (100 / CELLS)) milestone = Math.floor(gauge / (100 / CELLS));
     render();
     rafId = requestAnimationFrame(loop);
@@ -504,7 +441,14 @@
   function onMotion(e) {
     const a = e.accelerationIncludingGravity || e.acceleration;
     if (!a || a.x == null) return;   // 값이 비어 오는 기기는 센서 없음으로 본다
-    gotMotion = true;
+    if (!gotMotion) {
+      gotMotion = true;
+      if (!buttonMode) {           // 권한 없이 신호가 오는 기기: 권한 버튼 숨김
+        el.allow.hidden = true;
+        el.status.classList.remove('warn');
+        el.status.textContent = '휴대폰을 힘껏 흔드세요!';
+      }
+    }
     if (last) {
       const delta = Math.abs(a.x - last.x) + Math.abs(a.y - last.y) + Math.abs(a.z - last.z);
       if (delta > SHAKE_THRESHOLD) {
@@ -516,33 +460,23 @@
 
   // ── 2. 대체 플레이 ──
   function useFallback(message) {
+    buttonMode = message;
     el.status.textContent = message;
     el.status.classList.add('warn');
+    el.allow.hidden = true;
     el.shake.hidden = false;
     el.useButton.hidden = true;
   }
 
-  async function startSensor() {
-    if (!window.isSecureContext) {
-      return useFallback('https 주소가 아니라 센서를 쓸 수 없어요. 버튼을 눌러 채우세요.');
-    }
-    if (typeof DeviceMotionEvent === 'undefined') {
-      return useFallback('이 브라우저는 동작 센서가 없어요. 버튼을 눌러 채우세요.');
-    }
-    // 아이폰: 사용자가 누른 시작 버튼 안에서 권한을 묻는다
-    if (typeof DeviceMotionEvent.requestPermission === 'function') {
-      try {
-        const state = await DeviceMotionEvent.requestPermission();
-        if (state !== 'granted') return useFallback('센서를 쓸 수 없어요. 버튼을 눌러 채우세요.');
-      } catch (err) {
-        return useFallback('센서를 쓸 수 없어요. 버튼을 눌러 채우세요.');
-      }
-    }
+  // 센서 듣기 시작
+  function listen() {
     if (!listening) {
       window.addEventListener('devicemotion', onMotion);
       listening = true;
     }
+    el.status.classList.remove('warn');
     el.status.textContent = '휴대폰을 힘껏 흔드세요!';
+    el.allow.hidden = true;
     el.useButton.hidden = false;
     // 데스크톱처럼 이벤트가 오지 않으면 버튼 플레이로 넘어간다
     setTimeout(() => {
@@ -550,25 +484,54 @@
     }, SENSOR_WAIT_MS);
   }
 
+  // 페이지를 열자마자 부른다
+  function prepareInput() {
+    if (buttonMode) return useFallback(buttonMode);
+    if (listening && gotMotion) return listen();
+    if (!window.isSecureContext) {
+      return useFallback('https 주소가 아니라 센서를 쓸 수 없어요. 버튼을 눌러 채우세요.');
+    }
+    if (typeof DeviceMotionEvent === 'undefined') {
+      return useFallback('이 브라우저는 동작 센서가 없어요. 버튼을 눌러 채우세요.');
+    }
+    // 권한을 물어야 하는 기기(아이폰 등): 일단 듣고, 신호가 안 오면 버튼을 눌러 허용받는다
+    if (typeof DeviceMotionEvent.requestPermission === 'function') {
+      window.addEventListener('devicemotion', onMotion);
+      listening = true;
+      el.status.textContent = '휴대폰을 흔드세요! 반응이 없으면 아래 버튼을 눌러 센서를 허용하세요.';
+      el.allow.hidden = false;
+      el.useButton.hidden = false;
+      return;
+    }
+    listen();
+  }
+
+  async function allowSensor() {
+    let state = 'denied';
+    try {
+      state = await DeviceMotionEvent.requestPermission();   // 누른 직후 바로 부른다
+    } catch (err) {
+      state = 'denied';
+    }
+    if (state === 'granted') listen();
+    else useFallback('센서를 쓸 수 없어요. 버튼을 눌러 채우세요.');
+  }
+
   // ── 게임 시작 ──
   function startGame() {
     gauge = 0; milestone = 0; last = null; lastFrame = 0;
     running = true;
-    startedAt = performance.now();
+    startedAt = 0;
     el.status.classList.remove('warn');
-    el.status.textContent = '센서를 준비하고 있어요…';
     el.shake.hidden = true;
     el.useButton.hidden = true;
-    el.setup.hidden = true;
-    el.start.hidden = true;
     el.done.hidden = true;
-    el.play.hidden = false;
     el.play.classList.remove('finished');
     el.controls.hidden = false;
     el.battery.classList.remove('full', 'charging');
     render();
     rafId = requestAnimationFrame(loop);
-    startSensor();   // 권한 요청은 클릭 직후 바로 해야 하므로 await 없이 먼저 부른다
+    prepareInput();
   }
 
   function stopGame() {
@@ -576,17 +539,9 @@
     cancelAnimationFrame(rafId);
   }
 
-  function backToSetup() {
-    stopGame();
-    el.play.hidden = true;
-    el.done.hidden = true;
-    el.setup.hidden = false;
-    el.start.hidden = false;
-  }
-
   // ── 3. 성공 처리 ──
   function succeed() {
-    const sec = (performance.now() - startedAt) / 1000;
+    const sec = (performance.now() - (startedAt || performance.now())) / 1000;
     stopGame();
     gauge = 100;
     render();
@@ -596,28 +551,27 @@
     sparks(36, 150);
     buzz([80, 40, 140]);
 
-    const message = commitMessage();
-    el.msg.textContent = message;
-    el.cmd.textContent = `git commit -m "${message.replace(/(["\\$`])/g, '\\$1')}"`;
-    el.copied.textContent = '';
 
     let best = 0;
     try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch (err) { best = 0; }
+    const first = !best;
+    const isBest = first || sec < best;
     let line = `${sec.toFixed(1)}초 만에 채웠어요.`;
-    if (!best || sec < best) {
+    if (isBest) {
       try { localStorage.setItem(BEST_KEY, sec.toFixed(2)); } catch (err) { /* 저장 못 해도 게임은 계속 */ }
-      line += best ? ' 최고 기록!' : '';
+      line += first ? '' : ' 최고 기록!';
     } else {
       line += ` 최고 기록 ${best.toFixed(1)}초`;
     }
     el.result.textContent = line;
+    showMessage(commitMessage({ sec, first, best: isBest, byButton: !!buttonMode }));
 
     // 꽉 찬 배터리는 위에 작게 남겨 계속 빛나게 하고, 아래에 결과 카드를 띄운다
     el.controls.hidden = true;
     setTimeout(() => {
       el.play.classList.add('finished');
       el.done.hidden = false;
-      el.copy.focus({ preventScroll: true });
+      el.done.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }, 700);
   }
 
@@ -643,17 +597,16 @@
   }
 
   // ── 버튼 연결 ──
-  el.start.addEventListener('click', startGame);
+  el.allow.addEventListener('click', allowSensor);
   el.shake.addEventListener('click', () => addGauge(TAP_STEP));
   el.useButton.addEventListener('click', () => useFallback('버튼을 눌러 채우세요. 흔들어도 같이 찹니다.'));
-  el.quit.addEventListener('click', backToSetup);
   el.again.addEventListener('click', startGame);
   el.copy.addEventListener('click', async () => {
     const ok = await copyText(el.msg.textContent);
     el.copied.textContent = ok ? '복사했어요.' : '복사하지 못했어요. 메시지를 길게 눌러 복사하세요.';
   });
 
-  updatePreview();
+  startGame();   // 로딩되자마자 바로 시작
 })();
 </script>
 </body>

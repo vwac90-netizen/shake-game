@@ -862,10 +862,17 @@
     }, SENSOR_WAIT_MS);
   }
 
+  // 휴대폰 · 태블릿인지 (아이패드는 Mac처럼 보여서 터치 점 수로 함께 본다)
+  const isPhone = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && window.matchMedia('(pointer: coarse)').matches);
+
   // 페이지를 열자마자 부른다
   function prepareInput() {
     if (buttonMode) return useFallback(buttonMode);
     if (listening && gotMotion) return listen();
+    if (!isPhone) {
+      return useFallback('휴대폰이 아니라서 버튼으로 해요. 버튼을 눌러 채우세요.');
+    }
     if (!window.isSecureContext) {
       return useFallback('https 주소가 아니라 센서를 쓸 수 없어요. 버튼을 눌러 채우세요.');
     }

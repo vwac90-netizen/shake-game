@@ -326,8 +326,65 @@
   .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 
   /* 성공 화면 */
-  .done h2 { margin: 0 0 4px; font-size: 24px; }
-  .done .meta { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+  .done h2 { margin: 0 0 12px; font-size: 22px; }
+  .done .meta { margin: 12px 0 8px; color: var(--muted); font-size: 13px; }
+
+  /* 점수판 */
+  .board {
+    --led: #3ddc97;
+    background: #07090c;
+    border: 2px solid #23303a;
+    border-radius: 14px;
+    padding: 14px;
+    box-shadow: inset 0 0 24px rgba(61, 220, 151, 0.08);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .b-top { display: flex; align-items: center; gap: 14px; position: relative; }
+  .grade {
+    width: 64px; height: 64px; flex: none;
+    display: grid; place-items: center;
+    font-size: 40px; font-weight: 900;
+    border-radius: 12px;
+    color: #07090c;
+    background: var(--g, var(--led));
+    box-shadow: 0 0 18px var(--g, var(--led));
+  }
+  .grade.stamp { animation: stamp 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  @keyframes stamp { from { transform: scale(2.2) rotate(-12deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  .score small { font-size: 20px; margin-left: 2px; }
+  .score {
+    font-size: 44px; font-weight: 800; line-height: 1;
+    color: var(--led);
+    text-shadow: 0 0 10px rgba(61, 220, 151, 0.7);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+  }
+  .b-lbl { margin-top: 6px; font-size: 11px; letter-spacing: 0.15em; color: #5d6b78; }
+  .badge {
+    position: absolute; right: 0; top: -4px;
+    font-size: 11px; font-weight: 800; letter-spacing: 0.08em;
+    color: #1a1200; background: #ffd23f;
+    border-radius: 6px; padding: 3px 7px;
+    animation: blink 0.8s steps(2, start) infinite;
+  }
+  @keyframes blink { to { visibility: hidden; } }
+  .b-stats {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    margin: 14px 0 10px; border-top: 1px dashed #23303a; border-bottom: 1px dashed #23303a;
+  }
+  .b-stats div { display: flex; flex-direction: column; align-items: center; padding: 8px 0; }
+  .b-stats .v { font-size: 17px; font-weight: 700; color: #e8f6ef; font-variant-numeric: tabular-nums; }
+  .b-stats .k { font-size: 11px; color: #5d6b78; margin-top: 2px; }
+  .b-hist { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  .b-hist li {
+    display: grid; grid-template-columns: 2.6em 1fr 2em; gap: 6px; align-items: center;
+    padding: 4px 6px; border-radius: 6px; color: #8a97a3; font-variant-numeric: tabular-nums;
+  }
+  .b-hist li .r { color: #5d6b78; }
+  .b-hist li .g { text-align: center; font-weight: 800; }
+  .b-hist li.me { color: #07090c; background: var(--led); }
+  .b-hist li.me .r { color: #07090c; }
+  .b-hist .title { display: block; padding: 0 6px 4px; font-size: 11px; letter-spacing: 0.2em; color: #5d6b78; }
   .msg {
     display: block;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -354,7 +411,7 @@
     .battery.charging .fill::after { animation: none; opacity: 0; }
     .battery .fill, .bolt { transition: none; }
     .spark, .cell-flash, #flash, .strike { display: none; }
-    .mood.bump, .pop { animation: none; }
+    .mood.bump, .pop, .grade.stamp, .badge { animation: none; }
     .pop { display: none; }
     #sky.lit::before { animation: none; }
     #god.rise, #god.rest { animation: none; opacity: 0.6; transform: translate(-50%, 0); }
@@ -427,9 +484,25 @@
     </div>
   </section>
 
-  <!-- 2. 성공 화면: 작업 내용을 적으면 메시지가 바로 바뀐다 -->
+  <!-- 2. 성공 화면: 점수판 + 커밋 메시지 -->
   <section id="done" class="card done" hidden>
     <h2>토르 소환 · 충전 완료!</h2>
+    <div class="board" aria-label="점수판">
+      <div class="b-top">
+        <div class="grade" id="grade">S</div>
+        <div class="b-score">
+          <div class="score"><span id="score">0.00</span><small>초</small></div>
+          <div class="b-lbl">TIME · 충전 시간</div>
+        </div>
+        <div class="badge" id="badge" hidden>NEW BEST</div>
+      </div>
+      <div class="b-stats">
+        <div><span class="v" id="sBest">0.00초</span><span class="k">최고 기록</span></div>
+        <div><span class="v" id="sTime">-</span><span class="k">최고와 차이</span></div>
+        <div><span class="v" id="sPlays">0회</span><span class="k">플레이</span></div>
+      </div>
+      <ol class="b-hist" id="hist"></ol>
+    </div>
     <p class="meta" id="result"></p>
     <code class="msg" id="msg"></code>
     <p class="cmd" id="cmd"></p>
@@ -455,6 +528,7 @@
   const DECAY_PER_SEC = 4;      // 가만히 있으면 초당 줄어드는 %
   const SENSOR_WAIT_MS = 1500;  // 이 시간 안에 센서 신호가 없으면 버튼 플레이로
   const BEST_KEY = 'shake-commit-best';
+  const HIST_KEY = 'shake-commit-history';   // 최근 기록 [{ sec, at, btn }]
 
   // ── 화면 요소 ──
   const $ = (id) => document.getElementById(id);
@@ -463,7 +537,8 @@
     god: $('god'), hammer: $('hammer'), zap: $('zap'),
     play: $('play'), battery: $('battery'), fill: $('fill'), pct: $('pct'), timer: $('timer'),
     flash: $('flash'),
-    sound: $('sound'), mood: $('mood'), status: $('status'), shake: $('shake'), useButton: $('useButton'),
+    sound: $('sound'), grade: $('grade'), score: $('score'), badge: $('badge'),
+    sTime: $('sTime'), sBest: $('sBest'), sPlays: $('sPlays'), hist: $('hist'), mood: $('mood'), status: $('status'), shake: $('shake'), useButton: $('useButton'),
     controls: $('controls'), done: $('done'), result: $('result'), msg: $('msg'), cmd: $('cmd'),
     copy: $('copy'), copied: $('copied'), again: $('again'),
   };
@@ -521,8 +596,67 @@
   let buttonMode = '';  // 버튼 플레이로 넘어간 이유 (비면 센서 플레이)
 
   // ── 커밋 메시지: 결과를 보고 종류와 내용을 저절로 정한다 ──
+  // ── 점수판 ──
+  function gradeOf(sec) {
+    if (sec < 4) return ['S', '#ffd23f'];
+    if (sec < 6) return ['A', '#3ddc97'];
+    if (sec < 9) return ['B', '#5aa9ff'];
+    return ['C', '#b28cff'];
+  }
+  function loadHist() {
+    try { const h = JSON.parse(localStorage.getItem(HIST_KEY) || '[]'); return Array.isArray(h) ? h : []; }
+    catch (err) { return []; }
+  }
+  function saveHist(h) {
+    try { localStorage.setItem(HIST_KEY, JSON.stringify(h.slice(-50))); } catch (err) { /* 저장 못 해도 됨 */ }
+  }
+  function countUp(node, to, ms) {
+    if (calm.matches) { node.textContent = to.toFixed(2); return; }
+    const t0 = performance.now();
+    const tick = (t) => {
+      const k = Math.min(1, (t - t0) / ms);
+      node.textContent = (to * (1 - Math.pow(1 - k, 3))).toFixed(2);
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  function showBoard(sec, isNewBest, byButton) {
+    const hist = loadHist();
+    const now = Date.now();
+    hist.push({ sec: Number(sec.toFixed(2)), at: now, btn: byButton });
+    saveHist(hist);
+    const prevBest = hist.length > 1 ? Math.min(...hist.slice(0, -1).map((h) => h.sec)) : 0;
+    const bestSec = Math.min(...hist.map((h) => h.sec));
+    const [g, color] = gradeOf(sec);
+    el.grade.textContent = g;
+    el.grade.style.setProperty('--g', color);
+    replay(el.grade, 'stamp');
+    el.badge.hidden = !isNewBest;
+    // 최고와 차이: 첫 판이면 -, 새 최고면 줄인 시간, 아니면 늦은 시간
+    el.sTime.textContent = !prevBest ? '첫 기록'
+      : `${sec <= prevBest ? '−' : '+'}${Math.abs(sec - prevBest).toFixed(2)}초`;
+    el.sBest.textContent = `${bestSec.toFixed(2)}초`;
+    el.sPlays.textContent = `${hist.length}회`;
+    countUp(el.score, Number(sec.toFixed(2)), 900);
+    // 순위표: 빠른 순 5개, 이번 판 강조
+    const top = [...hist].sort((a, b) => a.sec - b.sec).slice(0, 5);
+    el.hist.innerHTML = '<span class="title">TOP 5</span>';
+    top.forEach((h, i) => {
+      const li = document.createElement('li');
+      if (h.at === now) li.className = 'me';
+      const cells = [[`${i + 1}위`, 'r'], [`${h.sec.toFixed(2)}초${h.btn ? ' · 버튼' : ''}`, ''], [gradeOf(h.sec)[0], 'g']];
+      for (const [text, cls] of cells) {
+        const span = document.createElement('span');
+        if (cls) span.className = cls;
+        span.textContent = text;
+        li.appendChild(span);
+      }
+      el.hist.appendChild(li);
+    });
+  }
+
   function commitMessage({ sec, first, best, byButton }) {
-    const t = `${sec.toFixed(1)}초`;
+    const t = `${sec.toFixed(2)}초`;
     if (best && !first) return `perf: 배터리 충전 최고 기록 ${t} 달성`;
     if (first)          return `feat: 흔들어 배터리 첫 충전 완료 (${t})`;
     if (byButton)       return `fix: 센서 없이 버튼으로 배터리 충전 (${t})`;
@@ -547,7 +681,7 @@
     el.pct.firstChild.nodeValue = String(Math.floor(p));
     el.pct.setAttribute('aria-valuenow', String(Math.floor(p)));
     updateMood();
-    el.timer.textContent = `${(startedAt ? (performance.now() - startedAt) / 1000 : 0).toFixed(1)}초`;
+    if (running) el.timer.textContent = `${(startedAt ? (performance.now() - startedAt) / 1000 : 0).toFixed(2)}초`;
     // 최근 0.35초 안에 충전됐으면 번개 · 빛줄기 표시
     el.battery.classList.toggle('charging', running && performance.now() - chargedAt < 350);
   }
@@ -765,6 +899,7 @@
   function startGame() {
     gauge = 0; milestone = 0; last = null; lastFrame = 0;
     running = true;
+    el.timer.textContent = '0.00초';
     startedAt = 0;
     el.status.classList.remove('warn');
     el.shake.hidden = true;
@@ -997,6 +1132,7 @@
     stopGame();
     gauge = 100;
     render();
+    el.timer.textContent = `${sec.toFixed(2)}초`;   // 점수판과 같은 값으로 고정
     el.status.classList.remove('warn');
     el.status.textContent = '';
     moodKey = '';
@@ -1028,7 +1164,8 @@
     } else {
       line += ` 최고 기록 ${best.toFixed(1)}초`;
     }
-    el.result.textContent = line;
+    el.result.textContent = '이 판의 커밋 메시지';
+    showBoard(sec, isBest && !first, !!buttonMode);
     showMessage(commitMessage({ sec, first, best: isBest, byButton: !!buttonMode }));
 
     // 꽉 찬 배터리는 위에 작게 남겨 계속 빛나게 하고, 아래에 결과 카드를 띄운다
